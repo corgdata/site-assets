@@ -1,6 +1,6 @@
 /* CORG Research | One clinic, three policies
  * Add <corg-three-policies></corg-three-policies> and load this classic script.
- * The standalone attribute lets the appearance button also set the page background.
+ * The standalone attribute lets it also set the page background to the appearance it resolves from the page.
  * All styles and the supplied three-policies-data.json are embedded. No dependencies.
  */
 (() => {
@@ -631,18 +631,14 @@ svg { display:block; flex:none; overflow:visible }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 .row { display:flex; align-items:center; gap:8px }
 .spread { display:flex; align-items:center; justify-content:space-between; gap:12px }
-.mast { margin-bottom:20px; min-height:34px }
-.wordmark { gap:10px; font-size:20px; font-weight:700; letter-spacing:-.05em }
-.emblem { width:30px; height:32px; color:var(--teal) }
-.research { font:500 13px var(--mono); color:var(--muted); border-left:1px solid var(--line); margin-left:3px; padding-left:13px; letter-spacing:0; text-transform:none; line-height:1.1 }
-.tools { gap:13px }
-.tools button { border-radius:3px; color:var(--text); font-size:14px; font-weight:500 }
-.tools [data-do=notes] { padding:8px 9px }
 .square { display:inline-grid; place-items:center; width:36px; height:36px; background:transparent; border:1px solid var(--line); border-radius:3px; color:var(--ink) }
 .square .icon { width:19px; height:19px }
 h1 { font:600 clamp(32px,4.15cqw,45px)/1.1 var(--sans); color:var(--ink); letter-spacing:-.04em }
 .subtitle { margin:8px 0 0; color:var(--muted); font-size:clamp(15px,1.44cqw,17px); line-height:1.45 }
-.scene-tabs { display:flex; align-items:stretch; gap:32px; border-bottom:1px solid var(--line); margin:18px 0 20px }
+.tabs-row { display:flex; align-items:center; justify-content:space-between; gap:16px; border-bottom:1px solid var(--line); margin:18px 0 20px }
+.scene-tabs { display:flex; align-items:stretch; gap:32px }
+.notes-btn { display:inline-flex; align-items:center; gap:7px; flex:none; border:1px solid var(--line); border-radius:3px; background:transparent; color:var(--text); font:500 13px var(--mono); padding:7px 10px }
+.notes-btn .icon { width:16px; height:16px }
 .tab { display:flex; align-items:center; justify-content:center; gap:9px; padding:14px 3px 15px; font-size:16px; font-weight:560; position:relative; color:var(--muted) }
 .tab .icon { display:none }
 .tab[aria-selected=true] { color:var(--teal); font-weight:650 }
@@ -777,16 +773,15 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
 .study-body dd { margin:2px 0 0 18px }
 .study-body .refs { border-top:1px solid var(--line); padding-top:11px; margin-top:17px; overflow-wrap:anywhere; color:var(--muted); font-size:13px }
 @media(hover:hover) {
-  .tools button:hover,.square:hover:enabled,.policy:hover,.steps button:hover:not([aria-pressed=true]) { background:var(--wash); color:var(--teal) }
+  .notes-btn:hover,.square:hover:enabled,.policy:hover,.steps button:hover:not([aria-pressed=true]) { background:var(--wash); color:var(--teal) }
   .tab:hover,.view button:hover { color:var(--teal) }
   .policy-foot button:hover { text-decoration:underline }
   .target:hover .hot { opacity:.075 }
 }
 @media (max-height:820px) and (min-width:930px) {
   .shell { padding:15px 0 10px }
-  .mast { margin-bottom:10px }
   .subtitle { margin-top:5px }
-  .scene-tabs { margin:8px 0 12px }
+  .tabs-row { margin:8px 0 12px }
   .tab { padding:12px 3px }
   .plot,.sidebar { padding-top:16px; padding-bottom:12px }
   .record { padding:16px 0 }
@@ -811,9 +806,9 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
 }
 @container figure (max-width:820px) {
   .main-grid,.scatter .main-grid { grid-template-columns:minmax(0,1fr) }
-  .mast { margin-bottom:14px }
   .shell { padding-top:18px }
-  .scene-tabs { margin:12px 0 15px; gap:18px }
+  .tabs-row { margin:12px 0 15px }
+  .scene-tabs { gap:18px }
   .tab { font-size:14px; gap:7px }
   .sidebar,.scatter .sidebar { padding:14px 18px 16px; border:0; border-top:1px solid var(--line) }
   .read-head { margin-bottom:6px }
@@ -848,13 +843,6 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
 }
 @container figure (max-width:665px) {
   .shell { padding-top:12px }
-  .mast { margin-bottom:12px }
-  .wordmark { font-size:16px; gap:7px }
-  .research { font-size:11px; padding-left:9px; letter-spacing:.065em }
-  .emblem { width:25px; height:27px }
-  .tools { gap:5px }
-  .tools button { font-size:13px }
-  .tools [data-do=notes] { gap:5px; padding:8px 6px }
   .scene-tabs { gap:0; justify-content:space-between }
   .tab { text-wrap:balance; padding:12px 6px; font-size:13px; flex:1 1 0; line-height:1.3; text-align:center }
   .tab .icon { display:none }
@@ -902,7 +890,7 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
   .policy .val { font-size:16px }
   .record { grid-template-columns:1.2fr 1fr; gap:15px 0 }
   .stat { font-size:23px }
-  .tools [data-do=notes] svg { display:none }
+  .notes-btn .icon { display:none }
   .displacement td,.displacement th { font-size:13px; padding-left:4px }
   .displacement .icon { width:11px }
   .scatter .main-grid .policy-name { font-size:13px }
@@ -910,7 +898,6 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
 }
 @container figure (max-width:355px) {
   .plot,.sidebar,.scatter .sidebar { padding-left:10px; padding-right:10px }
-  .research { display:none }
   .tab { font-size:12px; padding:10px 3px }
   .smallhead { font-size:12px }
   .key { font-size:11px }
@@ -922,7 +909,7 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
   .displacement td,.displacement th { font-size:12px }
   .displacement th .bead { display:none }
   .flags { font-size:12px; gap:7px }
-  .tools [data-do=notes] svg { display:block }
+  .notes-btn .icon { display:block }
 }
 
 
@@ -962,8 +949,6 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
   const min = values => Math.min(...values);
   const icons = {
     book:'<path d="M12 6c-3-2-6-2.5-10-1v14c4-1.5 7-1 10 1 3-2 6-2.5 10-1V5c-4-1.5-7-1-10 1v14"/>',
-    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/>',
-    moon:'<path d="M20.9 14.1A9.2 9.2 0 0 1 9.9 3.1a9.1 9.1 0 1 0 11 11Z"/>',
     prev:'<path d="m14.5 5-7 7 7 7"/>', next:'<path d="m9.5 5 7 7-7 7"/>',
     close:'<path d="M5 5l14 14M19 5 5 19"/>',
     reset:'<path d="M3 10a9.1 9.1 0 1 1 2.2 8M3 4v6h6"/>',
@@ -982,21 +967,9 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
     <span class="row"><svg viewBox="0 0 16 20" aria-hidden="true"><circle cx="8" cy="10" r="4.5" fill="currentColor"/></svg>Median</span>
     <span class="row"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M2 2h12M8 2v16M2 18h12" stroke="currentColor" stroke-width="1.5"/></svg>Lower to upper quartile</span>
   </div>`;
-  const mast = `<div class="mast spread">
-    <div class="row wordmark">
-      <svg class="emblem" viewBox="0 0 34 36" fill="none" aria-hidden="true">
-        <path d="M29.5 7.4a15.5 15.5 0 1 0 0 21.2M26 11a10.5 10.5 0 1 0 0 14M22.3 14.5a5.5 5.5 0 1 0 0 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
-        <circle cx="29.5" cy="18" r="2.6" fill="currentColor"/>
-      </svg>
-      CORG<span class="research">Research</span>
-    </div>
-    <div class="row tools">
-      <button type="button" data-do="notes" aria-haspopup="dialog" class="row">${icon('book')}Study details</button>
-      <button type="button" class="square" data-do="theme"></button>
-    </div>
-  </div>
-  <h1>${title}</h1>
+  const head = `<h1>${title}</h1>
   <p class="subtitle">${firstUpper(subtitle)}.</p>`;
+  const notesBtn = `<button type="button" data-do="notes" aria-haspopup="dialog" class="notes-btn">${icon('book')}Study details</button>`;
   const designLine = `<div class="design">
     <span>${count(design.founders_diploid)} founders</span>
     <span>${design.families_per_generation} families per generation</span>
@@ -1413,23 +1386,14 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
       this.only=[null,null];
       this.chosen='P3';
       this.view=null;
-      this.themeChoice=null;
       this.scheme=matchMedia('(prefers-color-scheme: dark)');
       this.applyTheme=()=>{
-        let dark;
-        if(this.themeChoice!==null) dark=this.themeChoice;
-        else {
-          const preset=this.closest('[data-theme="light"],[data-theme="dark"],.dark,.light');
-          const site=preset?(preset.getAttribute('data-theme')||(preset.classList.contains('dark')?'dark':preset.classList.contains('light')?'light':null)):null;
-          dark=site?site==='dark':(document.querySelector('#theme:checked')?true:this.scheme.matches);
-        }
+        const preset=this.closest('[data-theme="light"],[data-theme="dark"],.dark,.light');
+        const site=preset?(preset.getAttribute('data-theme')||(preset.classList.contains('dark')?'dark':preset.classList.contains('light')?'light':null)):null;
+        const dark=site?site==='dark':(document.querySelector('#theme:checked')?true:this.scheme.matches);
         const value=dark?'dark':'light';
         this.setAttribute('appearance',value);
         if(this.hasAttribute('standalone')) document.documentElement.dataset.theme=value;
-        const toggle=this.$('[data-do=theme]');
-        toggle.title=`Switch to ${dark?'light':'dark'} appearance`;
-        toggle.setAttribute('aria-label',toggle.title);
-        toggle.innerHTML=icon(dark?'sun':'moon');
       };
       this.resize=new ResizeObserver(()=>{
         this.hideTip();
@@ -1440,10 +1404,13 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
         if(target) target.hidden=true;
       };
       root.innerHTML=`<style>${css}</style><div class="wrap"><div class="shell">
-        ${mast}
-        <div class="scene-tabs" role="tablist" aria-label="Study figure">
-          ${tabs.map((name,i)=>`<button type="button" class="tab" data-do="scene" role="tab" value="${i}" id="tab-${i}" aria-controls="plate">
-              ${icon(['bars','swaps','dots'][i])}<span>${name}</span></button>`).join('')}
+        ${head}
+        <div class="tabs-row">
+          <div class="scene-tabs" role="tablist" aria-label="Study figure">
+            ${tabs.map((name,i)=>`<button type="button" class="tab" data-do="scene" role="tab" value="${i}" id="tab-${i}" aria-controls="plate">
+                ${icon(['bars','swaps','dots'][i])}<span>${name}</span></button>`).join('')}
+          </div>
+          ${notesBtn}
         </div>
         <div id="plate" role="tabpanel" class="plate"></div>
         <div class="spread source">${designLine}<span class="doi">Concept DOI &nbsp;${header.concept_doi}</span></div>
@@ -1589,7 +1556,6 @@ dialog .spread { position:sticky; top:0; background:var(--sheet); border-bottom:
           break;
         }
         case 'depth': this.view=Number(el.value); this.draw(); break;
-        case 'theme': this.themeChoice=this.getAttribute('appearance')!=='dark'; this.applyTheme(); break;
         case 'notes': this.$('dialog').showModal(); this.$('dialog').scrollTop=0; break;
         case 'close': this.$('dialog').close(); break;
       }
