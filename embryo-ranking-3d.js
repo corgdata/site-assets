@@ -700,32 +700,33 @@
   const css = `
     :host {
       display: block; container-type: inline-size; color-scheme: light dark;
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
-      --book: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif;
-      --code: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      --font: plexsans, "IBM Plex Sans", system-ui, -apple-system, Arial, sans-serif;
+      --book: plexsans, "IBM Plex Sans", system-ui, -apple-system, Arial, sans-serif;
+      --code: plexmono, "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
     }
     :host([hidden]), [hidden] { display: none !important; }
     * { box-sizing: border-box; }
     .figure {
-      --ink: #142932; --body: #384e58; --soft: #546871; --line: #d9e1e0; --grid: #dfe6e5;
-      --base: #fff; --inset: #f8faf9; --veil: #ecf1ef; --strong: #9aadaa;
-      --rank0: #007b71; --rank1: #6d55bf; --rank2: #b24d14;
-      --wash0: #e4f4ef; --wash1: #f1edfc; --wash2: #fff0e4;
-      --limit: #536573; --focus: #0062ad;
-      --outline: 0 3px 8px rgba(20,46,45,.025), 0 1px 2px rgba(20,46,45,.03);
-      --radius: 16px; --pad: clamp(20px, 2.45cqw, 32px);
-      color-scheme: light; color: var(--ink); font: 15px/1.4 var(--font);
+      max-width: 1100px; margin: 0 auto;
+      --ink: #101112; --body: #101112; --soft: #555d67; --line: #cdd2d9; --grid: #e2e7ee;
+      --base: #fff; --inset: #f5f7fa; --veil: #e8ebf0; --strong: #8d9ba9;
+      --rank0: #154ee6; --rank1: #ad4a06; --rank2: #536170;
+      --wash0: #e3ebfd; --wash1: #f9e9dc; --wash2: #e9edf1;
+      --limit: #536170; --focus: #154ee6;
+      --outline: none;
+      --radius: 3px; --pad: clamp(20px, 2.45cqw, 32px);
+      color-scheme: light; color: var(--ink); font: 16px/1.42 var(--font);
       text-align: left; letter-spacing: normal; font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
     }
     .figure[data-mode="dark"] {
       color-scheme: dark;
-      --ink: #eaf3f5; --body: #c1d1d6; --soft: #a2b7bf; --line: #32454d; --grid: #30434c;
-      --base: #14212b; --inset: #172731; --veil: #223540; --strong: #637f89;
-      --rank0: #5ed8bf; --rank1: #b8a2ff; --rank2: #ffa975;
-      --wash0: #1b403e; --wash1: #322f4d; --wash2: #442f26;
-      --limit: #c2d1d7; --focus: #8ed2ff;
-      --outline: 0 4px 15px #0001;
+      --ink: #f4f4f4; --body: #f4f4f4; --soft: #bbc3cf; --line: #404752; --grid: #2b333d;
+      --base: #101112; --inset: #191c21; --veil: #303641; --strong: #748191;
+      --rank0: #86a9ff; --rank1: #f5a563; --rank2: #c4cbd6;
+      --wash0: #1c2a47; --wash1: #3d2a18; --wash2: #232a33;
+      --limit: #c4cbd6; --focus: #86a9ff;
+      --outline: none;
     }
     .series-0 { --ink-rank: var(--rank0); --wash: var(--wash0); }
     .series-1 { --ink-rank: var(--rank1); --wash: var(--wash1); }
@@ -736,7 +737,7 @@
       font: inherit; border: 0; padding: 0; background: none; color: inherit; text-align: inherit;
       cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
     }
-    button:focus-visible, summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
     .sr {
       position: absolute; height: 1px; width: 1px; padding: 0; border: 0; margin: -1px;
       white-space: nowrap; overflow: hidden; clip-path: inset(50%);
@@ -749,28 +750,28 @@
     }
     .brand { gap: 10px; }
     .brand svg { color: var(--rank0); }
-    .brand b { font-size: 19px; line-height: 1; letter-spacing: .1em; font-weight: 750; }
-    .brand span { font-size: 16px; color: var(--soft); margin-left: 4px; padding-left: 15px; border-left: 1px solid var(--strong); }
-    .mode { padding: 3px; gap: 2px; border-radius: 24px; background: var(--veil); border: 1px solid var(--line); }
-    .mode button { padding: 6px 12px; border-radius: 20px; color: var(--soft); }
-    .mode button[aria-pressed="true"] { color: var(--ink); background: var(--base); box-shadow: 0 1px 4px #10282122; }
+    .brand b { font-size: 20px; line-height: 1; letter-spacing: -.05em; font-weight: 700; }
+    .brand span { font: 500 14px var(--code); color: var(--soft); margin-left: 4px; padding-left: 15px; border-left: 1px solid var(--line); }
+    .mode { padding: 2px; gap: 2px; border-radius: 6px; background: transparent; border: 1px solid var(--line); }
+    .mode button { padding: 6px 12px; border-radius: 3px; color: var(--soft); }
+    .mode button[aria-pressed="true"] { color: var(--ink); background: var(--veil); box-shadow: none; }
     .intro { justify-content: space-between; gap: 32px; padding: 29px 0 32px; }
-    h1 { max-width: 22.8em; font: 400 clamp(34px, 3.82cqw, 47px)/1.08 var(--book); letter-spacing: -.033em; text-wrap: balance; }
-    h1 em { color: var(--rank0); font-weight: 400; }
+    h1 { max-width: 22.8em; font: 600 clamp(32px, 3.9cqw, 45px)/1.12 var(--font); letter-spacing: -.04em; text-wrap: balance; }
+    h1 em { color: inherit; font-style: normal; font-weight: 600; }
     .facts { display: grid; gap: 10px; flex: none; padding: 3px 4px 3px clamp(16px, 2.3cqw, 30px); border-left: 1px solid var(--line); list-style: none; }
     .facts li { gap: 10px; font-size: 14px; line-height: 1.4; color: var(--body); }
     .facts svg { color: var(--rank0); }
     .facts b { color: var(--ink); font-weight: 650; }
-    .plate { background: var(--base); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--outline); }
+    .plate { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
     .switches { gap: 22px; justify-content: space-between; padding: 0 var(--pad); border-bottom: 1px solid var(--line); }
     .tabs { gap: 30px; }
     .tab {
-      position: relative; font-size: 17px; font-weight: 600; letter-spacing: -.018em;
+      position: relative; font-size: 16px; font-weight: 600; letter-spacing: -.018em;
       color: var(--soft); padding: 19px 1px; white-space: nowrap;
     }
-    .tab[aria-selected="true"] { color: var(--rank0); }
+    .tab[aria-selected="true"] { color: var(--focus); }
     .tab[aria-selected="true"]::after { content: ""; position: absolute; bottom: -1px; height: 3px; background: currentColor; left: 0; right: 0; border-radius: 2px 2px 0 0; }
-    .key { flex-wrap: wrap; gap: 22px; color: var(--soft); font-size: 13px; }
+    .key { flex-wrap: wrap; gap: 22px; color: var(--soft); font: 500 13px var(--code); }
     .key span { gap: 5px; }
     .key svg { color: var(--body); }
     .key .dash { width: 24px; border-top: 2px dashed var(--limit); margin-right: 3px; }
@@ -779,7 +780,7 @@
     .rankings { gap: 9px; }
     .rank {
       gap: 9px; justify-content: center; background: var(--base); color: var(--body); padding: 9px 14px;
-      font-weight: 550; font-size: 14px; line-height: 1.35; border: 1px solid var(--line); border-radius: 8px;
+      font-weight: 550; font-size: 14px; line-height: 1.35; border: 1px solid var(--line); border-radius: 3px;
     }
     .rank[aria-checked="true"] { color: var(--ink-rank); background: var(--wash); border-color: var(--ink-rank); font-weight: 650; }
     .symbol { display: inline-block; flex: none; background: var(--ink-rank); height: 10px; width: 10px; }
@@ -807,22 +808,22 @@
     .plot .value-label { fill: var(--base); font-weight: 650; font-size: 13px; }
     .level-picker { margin: 0 var(--right) 0 var(--left); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .level {
-      display: grid; place-items: center; min-width: 0; margin: 0 auto; border-radius: 7px;
-      width: min(86%, 74px); line-height: 1; font-size: 14px; font-weight: 550; height: 34px;
+      display: grid; place-items: center; min-width: 0; margin: 0 auto; border-radius: 3px;
+      width: min(86%, 74px); line-height: 1; font: 500 14px var(--code); height: 34px;
       border: 1px solid var(--line); color: var(--body);
     }
     .level[aria-checked="true"] { color: var(--base); background: var(--ink-rank); border-color: var(--ink-rank); font-weight: 650; }
     .x-label { margin: 12px var(--right) 0 var(--left); line-height: 1.4; color: var(--body); font-weight: 550; font-size: 14px; text-align: center; }
     .tip {
-      pointer-events: none; position: absolute; z-index: 2; box-shadow: 0 3px 20px #0719241c;
+      pointer-events: none; position: absolute; z-index: 2; box-shadow: 0 3px 20px rgba(16,17,18,.18);
       background: var(--base); color: var(--ink); padding: 12px 14px; border: 1px solid var(--line);
-      border-radius: 10px; font-size: 13px; width: min(239px, 100%); line-height: 1.45;
+      border-radius: 3px; font-size: 13px; width: min(239px, 100%); line-height: 1.45;
     }
     .tip .picked { margin-bottom: 2px; font-size: 13px; }
     .tip .tip-sub { margin-bottom: 7px; color: var(--soft); }
     .tip p { display: flex; justify-content: space-between; gap: 5px; }
     .tip p span { color: var(--body); }
-    .detail { display: flex; flex-direction: column; padding: 26px var(--pad) 23px; border-left: 1px solid var(--line); background: var(--inset); }
+    .detail { display: flex; flex-direction: column; padding: 26px var(--pad) 23px; border-left: 1px solid var(--line); background: transparent; }
     .picked { gap: 9px; font-weight: 650; font-size: 16px; letter-spacing: -.01em; }
     .at { font-size: 14px; margin-top: 4px; color: var(--soft); }
     .primary { margin: 22px 0 19px; }
@@ -1272,9 +1273,12 @@
         b.addEventListener('click', () => this.setAttribute('appearance',b.dataset.mode));
       }
       this.media.addEventListener('change',this.onScheme);
-      this.pageWatch = new MutationObserver(this.onScheme);
-      this.pageWatch.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
-      document.addEventListener('change',this.onScheme);
+      this.themeWatch = new MutationObserver(this.onScheme);
+      for (let el = this; el; el = el.parentElement) {
+        this.themeWatch.observe(el,{attributes:true,attributeFilter:['class','data-theme']});
+      }
+      const siteSwitch = document.querySelector('#theme');
+      if (siteSwitch) siteSwitch.addEventListener('change',this.onScheme);
       this.setColors();
       this.svg.addEventListener('click', e => {
         const target = e.target.closest('[data-level]');
@@ -1295,30 +1299,24 @@
     }
     disconnectedCallback() {
       this.media.removeEventListener('change', this.onScheme);
-      if (this.pageWatch) this.pageWatch.disconnect();
-      document.removeEventListener('change',this.onScheme);
+      if (this.themeWatch) this.themeWatch.disconnect();
       if (this.resize) this.resize.disconnect();
     }
     attributeChangedCallback() { this.setColors(); }
     setColors() {
       if (!this.main) return;
       const attr = this.getAttribute('appearance');
-      const mode = ['dark','light'].includes(attr) ? attr : (this.pageMode() || (this.media.matches ? 'dark' : 'light'));
+      let mode;
+      if (['dark','light'].includes(attr)) {
+        mode = attr;
+      } else {
+        const preset = this.closest('[data-theme="light"],[data-theme="dark"],.dark,.light');
+        const fromPreset = preset ? (preset.getAttribute('data-theme') || (preset.classList.contains('dark') ? 'dark' : preset.classList.contains('light') ? 'light' : null)) : null;
+        mode = fromPreset || (document.querySelector('#theme:checked') ? 'dark' : (this.media.matches ? 'dark' : 'light'));
+      }
       this.main.dataset.mode = mode;
       if (this.standalone) document.documentElement.dataset.appearance = mode;
       this.root.querySelectorAll('.mode button').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.mode === mode)));
-    }
-    pageMode() {
-      const doc = document.documentElement;
-      if (doc.dataset.theme === 'dark') return 'dark';
-      if (doc.dataset.theme === 'light') return 'light';
-      const scoped = this.closest('[data-theme="dark"],[data-theme="light"]');
-      if (scoped) return scoped.dataset.theme;
-      if (doc.classList.contains('dark')) return 'dark';
-      if (doc.classList.contains('light')) return 'light';
-      const toggle = document.querySelector('#theme');
-      if (toggle && toggle.type === 'checkbox') return toggle.checked ? 'dark' : 'light';
-      return null;
     }
     select(key, position) {
       const previous = this.scene;
