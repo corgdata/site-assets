@@ -2,7 +2,7 @@
  * CORG Research | Embryo ranking
  * Place <corg-embryo-ranking></corg-embryo-ranking> where the figure should appear,
  * and include this file as a classic script. The "standalone" attribute adds the
- * page masthead. Set appearance="light" or "dark" to override the device setting.
+ * page masthead. Set appearance="light" or "dark" to override the page theme.
  *
  * The object below is a verbatim copy of embryo-ranking-data.json. No other
  * inputs, imports, network requests, random sampling or fitted curves are used.
@@ -1272,6 +1272,9 @@
         b.addEventListener('click', () => this.setAttribute('appearance',b.dataset.mode));
       }
       this.media.addEventListener('change',this.onScheme);
+      this.pageWatch = new MutationObserver(this.onScheme);
+      this.pageWatch.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','class']});
+      document.addEventListener('change',this.onScheme);
       this.setColors();
       this.svg.addEventListener('click', e => {
         const target = e.target.closest('[data-level]');
@@ -1292,16 +1295,30 @@
     }
     disconnectedCallback() {
       this.media.removeEventListener('change', this.onScheme);
+      if (this.pageWatch) this.pageWatch.disconnect();
+      document.removeEventListener('change',this.onScheme);
       if (this.resize) this.resize.disconnect();
     }
     attributeChangedCallback() { this.setColors(); }
     setColors() {
       if (!this.main) return;
       const attr = this.getAttribute('appearance');
-      const mode = ['dark','light'].includes(attr) ? attr : (this.media.matches ? 'dark' : 'light');
+      const mode = ['dark','light'].includes(attr) ? attr : (this.pageMode() || (this.media.matches ? 'dark' : 'light'));
       this.main.dataset.mode = mode;
       if (this.standalone) document.documentElement.dataset.appearance = mode;
       this.root.querySelectorAll('.mode button').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.mode === mode)));
+    }
+    pageMode() {
+      const doc = document.documentElement;
+      if (doc.dataset.theme === 'dark') return 'dark';
+      if (doc.dataset.theme === 'light') return 'light';
+      const scoped = this.closest('[data-theme="dark"],[data-theme="light"]');
+      if (scoped) return scoped.dataset.theme;
+      if (doc.classList.contains('dark')) return 'dark';
+      if (doc.classList.contains('light')) return 'light';
+      const toggle = document.querySelector('#theme');
+      if (toggle && toggle.type === 'checkbox') return toggle.checked ? 'dark' : 'light';
+      return null;
     }
     select(key, position) {
       const previous = this.scene;
