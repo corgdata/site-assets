@@ -1,0 +1,799 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a pool memory is made</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--hatch-widget-bg, #101216);
+    color: var(--hatch-widget-text, #e8eaed);
+    overflow: hidden;
+  }
+  #wrap { position: relative; width: 100%; height: 100vh; min-height: 520px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+
+  .notice {
+    position: absolute; top: 10px; left: 12px; right: 12px;
+    font-size: 12px; line-height: 1.45; color: var(--hatch-widget-muted, #9aa1ab);
+    pointer-events: none;
+  }
+  .notice b { color: var(--hatch-widget-text, #e8eaed); font-weight: 600; }
+
+  .layers {
+    position: absolute; top: 60px; right: 12px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .layer-toggle {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--hatch-widget-surface, #1a1d21);
+    border: 1px solid var(--hatch-widget-border, #33373d);
+    border-radius: 999px; padding: 5px 10px 5px 8px;
+    font-size: 12px; cursor: pointer; user-select: none;
+    color: var(--hatch-widget-text, #e8eaed);
+  }
+  .layer-toggle .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .layer-toggle .sw {
+    width: 30px; height: 17px; border-radius: 999px; flex: none;
+    background: #3a3f46; position: relative; transition: background .2s;
+  }
+  .layer-toggle .sw::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px;
+    border-radius: 50%; background: #e8eaed; transition: left .2s;
+  }
+  .layer-toggle.on .sw { background: var(--hatch-widget-accent, #4c8dff); }
+  .layer-toggle.on .sw::after { left: 15px; }
+  .layer-toggle.off { opacity: .45; }
+
+  .tag {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 11px; white-space: nowrap; pointer-events: none;
+    color: var(--hatch-widget-text, #e8eaed); text-align: center;
+  }
+  .tag .when { display: block; font-size: 10px; color: var(--hatch-widget-muted, #9aa1ab); margin-top: 1px; }
+
+  .outcome {
+    position: absolute; transform: translate(-50%, -100%);
+    width: 148px; pointer-events: none;
+    background: var(--hatch-widget-surface, #1a1d21);
+    border: 1px solid #3f7a52; border-radius: 8px;
+    padding: 6px 8px; font-size: 11px; line-height: 1.4;
+    box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  }
+  .outcome .k { display: block; font-size: 9px; letter-spacing: .08em; color: #7fc793; text-transform: uppercase; margin-bottom: 2px; }
+
+  .assoc-label {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 11px; pointer-events: none; white-space: nowrap;
+    color: #c9a7e8;
+    background: color-mix(in srgb, var(--hatch-widget-surface, #1a1d21) 82%, transparent);
+    padding: 2px 7px; border-radius: 999px; border: 1px solid #5b4680;
+  }
+
+  .caption {
+    position: absolute; left: 12px; right: 12px; bottom: 64px;
+    background: var(--hatch-widget-surface, #1a1d21);
+    border: 1px solid var(--hatch-widget-border, #33373d);
+    border-radius: 10px; padding: 9px 12px;
+    font-size: 13px; line-height: 1.5;
+  }
+  .caption .step-k { font-size: 10px; letter-spacing: .09em; text-transform: uppercase; color: var(--hatch-widget-accent, #4c8dff); display: block; margin-bottom: 2px; }
+  .caption .mline { display: block; margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--hatch-widget-text, #e8eaed); }
+  .caption .rline { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--hatch-widget-muted, #9aa1ab); }
+  .caption .mk { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--hatch-widget-accent, #4c8dff); margin-right: 6px; }
+  .caption .rk { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #7fc793; margin-right: 6px; }
+
+  .controls {
+    position: absolute; left: 12px; right: 12px; bottom: 12px;
+    display: flex; gap: 6px; align-items: stretch;
+  }
+  .step-btn {
+    flex: 1; border: 1px solid var(--hatch-widget-border, #33373d);
+    background: var(--hatch-widget-surface-muted, #22262c);
+    color: var(--hatch-widget-muted, #9aa1ab);
+    border-radius: 8px; padding: 7px 4px; font-size: 11px; line-height: 1.3;
+    cursor: pointer; text-align: center; font-family: inherit;
+  }
+  .step-btn b { display: block; font-size: 12px; color: var(--hatch-widget-text, #e8eaed); font-weight: 600; }
+  .step-btn.active { border-color: var(--hatch-widget-accent, #4c8dff); background: var(--hatch-widget-surface, #1a1d21); }
+  .play-btn {
+    flex: none; width: 44px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--hatch-widget-border, #33373d);
+    background: var(--hatch-widget-surface, #1a1d21);
+    color: var(--hatch-widget-text, #e8eaed); font-size: 15px; font-family: inherit;
+  }
+  .legend {
+    position: absolute; top: 86px; left: 12px;
+    display: flex; flex-direction: column; gap: 4px;
+    font-size: 11px; color: var(--hatch-widget-muted, #9aa1ab);
+    pointer-events: none;
+  }
+  .legend span { display: flex; align-items: center; gap: 6px; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+  .hint { position: absolute; bottom: 66px; right: 14px; font-size: 10px; color: var(--hatch-widget-muted, #9aa1ab); pointer-events: none; }
+
+  .notice, .layers, .legend, .caption, .outcome, .tag, .assoc-label, .sheet-label, .strip, .chip, .density { transition: opacity .18s ease; }
+  body.exploring .notice, body.exploring .layers, body.exploring .legend, body.exploring .caption,
+  body.exploring .outcome, body.exploring .tag, body.exploring .assoc-label, body.exploring .sheet-label,
+  body.exploring .strip, body.exploring .chip, body.exploring .density { opacity: .05; }
+  .cap-toggle {
+    float: right; margin-left: 8px; border: 1px solid var(--hatch-widget-border, #33373d);
+    background: var(--hatch-widget-surface-muted, #22262c); color: var(--hatch-widget-text, #e8eaed);
+    border-radius: 6px; font-size: 10px; padding: 2px 8px; cursor: pointer; font-family: inherit;
+  }
+  .caption.closed .mline, .caption.closed .rline { display: none; }
+
+  .density {
+    position: absolute; top: 34px; left: 12px; display: flex; align-items: center; gap: 5px;
+    font-size: 11px; color: var(--hatch-widget-muted, #9aa1ab);
+  }
+  .density .dlab { margin-right: 2px; }
+  .density .dlab2 { display: none; margin-right: 2px; }
+  @media (max-width: 560px) { .density .dlab2 { display: inline; } }
+  .density button {
+    border: 1px solid var(--hatch-widget-border, #33373d); background: var(--hatch-widget-surface, #1a1d21);
+    color: var(--hatch-widget-muted, #9aa1ab); border-radius: 999px; padding: 3px 10px;
+    font-size: 11px; cursor: pointer; font-family: inherit;
+  }
+  .density button.on { color: var(--hatch-widget-text, #e8eaed); border-color: var(--hatch-widget-accent, #4c8dff); }
+  .density .dnote { margin-left: 8px; font-size: 11px; color: var(--hatch-widget-text, #e8eaed); }
+  @media (max-width: 560px) {
+    .density { top: 78px; bottom: auto; flex-wrap: nowrap; max-width: 96vw; }
+    .density .dlab { display: none; }
+    .density .dnote { display: none; }
+    .density button { padding: 2px 8px; font-size: 10.5px; }
+  }
+
+  .badge {
+    display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 999px;
+    font-size: 9px; letter-spacing: .07em; text-transform: uppercase; vertical-align: 1px;
+    border: 1px solid #3f7a52; color: #7fc793;
+  }
+  .badge.built { border-color: #3a6fd8; color: #8fb4f5; }
+  .badge.open { border-color: #b07d2b; color: #e8a33d; border-style: dashed; }
+
+  .strip {
+    position: absolute; top: 66px; left: 50%; transform: translateX(-50%);
+    display: none; gap: 14px; white-space: nowrap;
+    background: color-mix(in srgb, var(--hatch-widget-surface, #1a1d21) 88%, transparent);
+    border: 1px solid var(--hatch-widget-border, #33373d); border-radius: 999px;
+    padding: 5px 14px; font-size: 11px; color: var(--hatch-widget-muted, #9aa1ab);
+  }
+  .strip b { color: var(--hatch-widget-text, #e8eaed); font-weight: 600; }
+
+  .chip {
+    position: absolute; top: 136px; right: 12px; width: 218px; display: none;
+    background: var(--hatch-widget-surface, #1a1d21);
+    border: 1px solid #5b4680; border-radius: 8px; padding: 7px 9px;
+    font-size: 11px; line-height: 1.45; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  }
+  .chip .k { display: block; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #c9a7e8; margin-bottom: 4px; }
+  .chip .row { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+  .chip .row span { flex: none; width: 62px; color: var(--hatch-widget-muted, #9aa1ab); font-size: 10px; }
+  .chip .bar { flex: 1; height: 9px; border-radius: 4px; background: rgba(255,255,255,.10); overflow: hidden; }
+  .chip .bar i { display: block; height: 100%; background: #9a6fd0; }
+  .chip .bar.base i { background: #6b7280; }
+  .chip .val { flex: none; width: 30px; text-align: right; font-size: 10px; }
+
+  .sheet-label {
+    position: absolute; transform: translate(-50%, -50%);
+    font-size: 10px; pointer-events: none; white-space: nowrap;
+    padding: 1px 6px; border-radius: 999px; border: 1px solid;
+    background: color-mix(in srgb, var(--hatch-widget-surface, #1a1d21) 85%, transparent);
+  }
+  .step-btn.done { border-color: #3f7a52; }
+  .step-btn.done b::after { content: " ✓"; color: #7fc793; }
+
+  @media (max-width: 560px) {
+    .legend { top: 122px; left: 12px; font-size: 10px; gap: 3px; }
+    .layers { top: 64px; }
+    .layer-toggle { font-size: 11px; padding: 4px 8px 4px 7px; }
+    .strip { top: 44px; font-size: 10px; gap: 8px; padding: 4px 10px; max-width: 94vw; overflow: hidden; }
+    .chip { top: 150px; bottom: auto; right: 12px; width: 178px; }
+    .caption { font-size: 11.5px; line-height: 1.42; padding: 8px 10px; bottom: 58px; }
+    .outcome { width: 102px; font-size: 9.5px; padding: 5px 6px; line-height: 1.35; }
+    .tag { font-size: 10px; }
+    .tag .when { font-size: 9px; }
+    .caption .mline, .caption .rline { font-size: 11px; }
+    .controls { flex-wrap: nowrap; gap: 4px; bottom: 8px; }
+    .step-btn { min-width: 0; padding: 6px 2px; font-size: 10px; }
+    .step-btn b { font-size: 10px; white-space: normal; line-height: 1.2; }
+    .play-btn { width: 36px; }
+    .hint { display: none; }
+  }
+</style>
+
+<div id="wrap">
+  <canvas id="cv"></canvas>
+
+  <div class="notice"><b>How a pool memory is made.</b> Demonstration: every record shown here is synthetic. No real person, place, or record appears here.</div>
+
+  <div class="layers">
+    <div class="layer-toggle on" id="tg-founder"><span class="dot" style="background:#e8a33d"></span>Founder layer<span class="sw"></span></div>
+    <div class="layer-toggle on" id="tg-public"><span class="dot" style="background:#4c8dff"></span>Public layer<span class="sw"></span></div>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:#c07f27"></i> the person's own sources</span>
+    <span><i style="background:#3a6fd8"></i> public sources</span>
+    <span><i style="background:#3f7a52"></i> known outcome</span>
+    <span><i style="background:#9a6fd0"></i> genetic patterns</span>
+  </div>
+  <div class="density" id="density">
+    <span class="dlab">Sources behind each event</span><span class="dlab2">Sources:</span>
+    <button data-d="1">Few</button><button data-d="2">Tested</button><button data-d="3">Many</button>
+    <span class="dnote" id="dnote"></span>
+  </div>
+  <div class="strip" id="strip"></div>
+  <div class="chip" id="chip"></div>
+  <div id="tags"></div>
+  <div id="outcomes"></div>
+  <div id="sheets"></div>
+  <div class="assoc-label" id="assoc-label" style="display:none">association, never a cause</div>
+
+  <div class="hint">drag to look around</div>
+  <div class="caption" id="caption"><button class="cap-toggle" id="cap-toggle">Method ▾</button><span class="step-k"><span id="cap-k"></span><span class="badge" id="cap-badge"></span></span><span id="cap-t"></span><span class="mline"><span class="mk">Method</span><span id="cap-m"></span></span><span class="rline"><span class="rk">Record</span><span id="cap-r"></span></span></div>
+  <div class="controls" id="controls"></div>
+</div>
+
+<script>
+"use strict";
+// ---------- state ----------
+const DEF = { step: 1, founder: true, pub: true, playing: false, capOpen: true, density: 2 };
+if (window.innerHeight < 640) DEF.capOpen = false;
+let S = Object.assign({}, DEF);
+try {
+  if (window.hatchWidget && window.hatchWidget.getState) {
+    S = Object.assign({}, DEF, window.hatchWidget.getState(DEF));
+    window.addEventListener("hatch-widget-state", e => { S = Object.assign({}, DEF, e.detail.state); syncUI(); });
+  }
+} catch (e) {}
+function setS(patch) {
+  if (patch.density && patch.density !== S.density) SOURCES = buildSources(patch.density);
+  S = Object.assign({}, S, patch);
+  try { if (window.hatchWidget && window.hatchWidget.setState) window.hatchWidget.setState(S); } catch (e) {}
+  syncUI();
+}
+const hashStep = parseInt((location.hash.match(/step=(\d)/) || [])[1], 10);
+if (hashStep >= 1 && hashStep <= 6) { S.step = hashStep; window.__snap = true; }
+const hashDens = parseInt((location.hash.match(/d=(\d)/) || [])[1], 10);
+if (hashDens >= 1 && hashDens <= 3 && typeof buildSources === "function") { S.density = hashDens; }
+
+// ---------- data (all synthetic) ----------
+const EVENTS = [
+  { id: "e1", x: -11.5, title: "A family gathering", when: "Year 0",
+    outcome: "The household remains in the same home for years after." },
+  { id: "e2", x: -3.8, title: "A move to a new city", when: "Year 18",
+    outcome: "A new line of work begins within the year." },
+  { id: "e3", x: 3.8, title: "A day at work", when: "Year 31",
+    outcome: "The way of working set that day is still in use." }
+];
+const PRED = { x: 11.5, title: "A future occasion", when: "not yet recorded",
+  text: "The work is carried on by the next generation of the pool.",
+  basis: "From the 3 recorded events and their pattern links." };
+// source slots: founder sources on the platform, public sources on the ground beside it
+const FGRID = [[-1.8,-0.9,1.6],[0,-1.0,1.25],[1.8,-0.9,1.6],[-1.8,0.1,1.25],[0,0.05,1.6],[1.8,0.1,1.25],[-1.8,1.1,1.6],[0,1.2,1.25],[1.8,1.1,1.6]];
+const PGRID = [[-3.9,-1.7,0.55],[3.9,1.7,0.55],[-3.9,1.7,0.55]];
+const KINDS = ["m","d","m","m","d","m","d","m","m"];
+// density levels: how many sources stand behind each event (founder, public)
+const DENS = { 1: [3, 1], 2: [5, 2], 3: [9, 3] };
+function buildSources(level) {
+  const [nf, np] = DENS[level];
+  const out = [];
+  for (let ev = 0; ev < 3; ev++) {
+    for (let i = 0; i < nf; i++) out.push({ ev, kind: KINDS[i], layer: "f", dx: FGRID[i][0], dz: FGRID[i][1], chy: FGRID[i][2] });
+    for (let i = 0; i < np; i++) out.push({ ev, kind: i ? "d" : "m", layer: "p", dx: PGRID[i][0], dz: PGRID[i][1], chy: PGRID[i][2] });
+  }
+  let sd = 7;
+  const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  out.forEach(o => { o.cdx = o.dx; o.cdz = o.dz;
+    o.sx = -13.5 + rnd() * 27; o.sz = -4.5 + rnd() * 9; o.sy = 0.4 + rnd() * 0.9; o.ph = rnd() * Math.PI * 2; });
+  return out;
+}
+let SOURCES = buildSources(DEF.density || 2);
+if (S.density !== (DEF.density || 2)) SOURCES = buildSources(S.density);
+
+// ---------- steps ----------
+const STEPS = [
+  { n: 1, badge: ["built", "Counted on real sources"], name: "Sources", cap: "A life leaves records: media sources and metadata sources, kept by the person, and public sources from the same places and times. Each one carries where it came from.",
+    m: "Each file is given a fingerprint of its contents, computed with the SHA-256 standard over the whole file, and dated in a fixed order: the data recorded inside the file first (for images, the date the camera recorded, then the date the picture was made into a file, then the date in the file's main information; for videos, the creation date recorded in the file, the local time with its offset preferred), then the date in the file name (six written forms tried in order, the 12 hour AM and PM forms among them), then the copy date, the time the file system holds for when the staged copy was last changed. The basis is labeled on each source. Copies stand as separate sources, each with its own origin.",
+    r: "Working prototype, December 31, 2026: the full chain ran end to end on the staged set and reproduced the staged run of the same day exactly: 436 sources from five named origins, 410 distinct, 373 dated from embedded data, 289 with a recorded place." },
+  { n: 2, badge: ["measured", "Measured result"], name: "Events", cap: "Sources from the same time and place are grouped into one event. The event is the unit of memory: one occasion, whole.",
+    m: "Chain rule: sources sorted by time form one gathering while each successive pair is at most 2 hours apart and, where both carry a position, at most 1 km apart, the distance measured over the surface of the earth (earth radius 6,371 km); a document joins its occasion's event under the same rule. Each gathering is then separated by the people its sources identify: sources naming a pool member in common are joined into one part, and parts are merged only where their time spans overlap, so parts that run one after another stay apart. A public source enters only when the people it identifies include a pool member.",
+    r: "Synthetic closure, December 22, 2026: mixed events spanning two founders fell from 6 to 0 at both scales; all 12 planted shared occasions at each scale were recovered whole. On the staged real set, December 31, 2026, the corrected program formed 132 events from the 436 sources; an event count on real media is a count under stated copying and clock assumptions, and the separation rule has not run on real sources, because real sources name no member the program can read." },
+  { n: 3, badge: ["measured", "Measured result"], name: "Outcomes", cap: "Each event carries its known outcome, the record of what came of that occasion, stated only where a record states it.",
+    m: "An outcome attaches only where an outcomes register entry covers the event, and each entry names the record it was taken from. An entry gives a date and a window around the event's start (in the synthetic registers, 30 minutes each side of the first source); an event takes the first entry whose window holds its start, and at pool scale the entry's named person and kind must also match the event. Matching runs through a time index: the events are sorted by start time once, and each entry's window is found by searching the sorted starts by halving. The indexed result was proved identical to the full comparison, in full, with 0 differing parts.",
+    r: "Closure run: outcomes attached correctly in 447 to 451 of 453 cases; attachment through the index proved identical to attachment without it. On real sources, 1 of 132 events carries an outcome so far; the register holds one entry, and filling it is a person's work from records." },
+  { n: 4, badge: ["measured", "Validated on synthetic data"], name: "Patterns", cap: "Events are linked to the genetic patterns they are associated with. The link is an association from recorded evidence, never a cause. A program now runs this step; it is validated on synthetic data and has not yet run on real events.",
+    m: "The program takes an event list with outcomes attached and a genetic table. An event counts only where it names exactly one pool member; events naming none, naming more than one, naming a member missing from the table, or carrying no recorded outcome value are excluded, and every exclusion is counted by its reason. For each kind of event and each stated position, the program reports the recorded outcome rate among carriers and among non carriers of the pattern, with the counts and the event lists behind each rate: a carrier holds the marked form, allele 1, in either of its two copies at that position. Where no comparison exists, the record states zero connections, with its reason. The program's output carries the statement that an association is not a cause.",
+    r: "Patterns validation, December 31, 2026, on five fresh synthetic datasets with the marks fixed before the runs: the three planted associations were recovered at differences of +0.27, -0.20, and +0.18 against planted +0.25, -0.20, and +0.20; the designed control showed no material difference, and the largest of the 76 pairings with nothing planted stood at 2.97 against a bound of 4. On real events the step has not run: no staged event is tied to a named member, so no comparison exists to compute. The genetic table it would read stands ready: a joint table over 613,941 positions called in all three founders, December 18, 2026, both parent and child checks passed." },
+  { n: 5, badge: ["measured", "Deciding test passed, synthetic data"], name: "Prediction", cap: "The recorded events and their pattern links support a prediction for an occasion that has not happened yet.",
+    m: "Fitting reads the event list only: the assessment events of generations 1 and 2 with one participant and a recorded outcome, 240 per kind. For each kind, the fitted rate is the recorded outcome rate among carriers and among non carriers at that kind's position in the genetic material, and the base rate is the kind's overall fitted rate, which uses no genetic information. A generation 3 event is predicted by the fitted rate of its own pattern group for its kind. Generation 3 outcomes were removed from the fitting step's records before any prediction was written, and read for the first time by the scorer, which scores the predictions by the Brier score, the square of the difference between each predicted probability and its outcome, against the base rate.",
+    r: "Deciding test, December 31, 2026, run exactly as fixed in advance on 20 fresh synthetic datasets of twelve founders: pooled improvement 4.01 percent against the mark of at least 2.5 percent; the fitted direction matched the planted direction for all three kinds in the pooled fit and in 20 of 20 datasets for each kind; the pooled control stood at minus 0.61 percent, inside the band of minus 2 to plus 2 percent, with all 1,440 control events scored. The claim is bounded: the prediction step is validated on synthetic data at twelve founders, and the model is not ready for real data." },
+  { n: 6, badge: ["built", "Run on the staged real set"], name: "Layers", m: "Surroundings are gathered for each event by a search of Wikimedia Commons for image files near the event's position: radius 2,000 m, up to 50 candidates, no key. A candidate is kept when its license is one of the free forms the method lists, it carries a year and a position, its type is JPEG or PNG, its width is at least 800, and a reduced copy of the image is available; the kept candidates are ordered by year gap from the event, then by distance, and the first is chosen, with every candidate recorded and the gap stated where the chosen item is not of the event's year. The two layers are two sets of visible parts over one scene; switching changes visibility only, never the camera and never the playback.",
+    r: "Prototype run, December 31, 2026: the search ran on the 81 events of the staged real set that carry a position; 72 received a chosen public photograph and all 72 were downloaded without error, 6 events had no candidate within 2,000 m, and 3 had candidates that failed the keep rule. The 72 selections are machine selections and await the human review the method requires. Demonstration build, December 23, 2026: switching layers mid-play moved the view by 0.06 metres and never restarted playback.",
+    cap: "The memory is kept in layers. The founder layer holds the person's own sources. The public layer holds the surroundings from public sources. Switch either layer at any time: it is the same memory, with and without the public record around it. The memory passes to later generations of the pool, and opens to those whose genetics match the pool." }
+];
+
+// ---------- camera ----------
+let yaw = -0.5, pitch = 0.62, dist = 26, viewDist = 26, cx = 1.5, cy = 0.6, cz = 0;
+let autoHover = true, dragging = false, lastX = 0, lastY = 0, lastInteract = 0;
+
+// ---------- animation ----------
+let groupT = window.__snap && S.step >= 2 ? 1 : 0; // 0 scattered, 1 grouped
+let groupTarget = 0;
+let t0 = performance.now();
+
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const tagsEl = document.getElementById("tags"), outEl = document.getElementById("outcomes");
+const assocEl = document.getElementById("assoc-label");
+
+function resize() {
+  const r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", resize);
+
+function proj(x, y, z) {
+  const dx = x - cx, dy = y - cy, dz = z - cz;
+  const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+  const cpit = Math.cos(pitch), spit = Math.sin(pitch);
+  const x1 = dx * cyaw - dz * syaw;
+  const z1 = dx * syaw + dz * cyaw;
+  const y2 = dy * cpit - z1 * spit;
+  const z2 = dy * spit + z1 * cpit;
+  const d = viewDist + z2;
+  const f = (cv.clientHeight * 1.05) / Math.max(d, 4);
+  return { x: cv.clientWidth / 2 + x1 * f, y: cv.clientHeight * 0.46 - y2 * f, f, depth: d, behind: d < 4 };
+}
+function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  r = Math.max(0, Math.min(255, Math.round(r * k))); g = Math.max(0, Math.min(255, Math.round(g * k))); b = Math.max(0, Math.min(255, Math.round(b * k)));
+  return "rgb(" + r + "," + g + "," + b + ")";
+}
+
+// a flat box (platform / building block), painter-sorted faces
+function box(x, y, z, w, h, d, color, out) {
+  const c = [
+    [x-w/2,y,z-d/2],[x+w/2,y,z-d/2],[x+w/2,y,z+d/2],[x-w/2,y,z+d/2],
+    [x-w/2,y+h,z-d/2],[x+w/2,y+h,z-d/2],[x+w/2,y+h,z+d/2],[x-w/2,y+h,z+d/2]
+  ].map(p => proj(p[0], p[1], p[2]));
+  const faces = [
+    { idx: [0,1,2,3], k: 0.55 }, { idx: [4,5,6,7], k: 1.0 },
+    { idx: [0,1,5,4], k: 0.75 }, { idx: [2,3,7,6], k: 0.85 },
+    { idx: [1,2,6,5], k: 0.65 }, { idx: [3,0,4,7], k: 0.8 }
+  ];
+  faces.forEach(fc => {
+    const pts = fc.idx.map(i => c[i]);
+    const dep = pts.reduce((a, p) => a + p.depth, 0) / 4;
+    out.push({ depth: dep, draw: () => {
+      ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+      ctx.closePath(); ctx.fillStyle = shade(color, fc.k); ctx.fill();
+    }});
+  });
+}
+
+function drawPanel(p, w, h, color, kind) {
+  // billboard panel facing the camera
+  ctx.save(); ctx.translate(p.x, p.y);
+  ctx.fillStyle = "rgba(0,0,0,0.30)";
+  ctx.beginPath(); ctx.ellipse(0, h * 0.75, w * 0.55, h * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = shade(color, 1.0);
+  ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1;
+  roundRect(-w/2, -h/2, w, h, 3); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  if (kind === "m") { // media: simple picture glyph (mountain + sun)
+    ctx.beginPath(); ctx.arc(w * 0.22, -h * 0.18, w * 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-w * 0.34, h * 0.28); ctx.lineTo(-w * 0.05, -h * 0.08); ctx.lineTo(w * 0.12, h * 0.10); ctx.lineTo(w * 0.24, -h * 0.02); ctx.lineTo(w * 0.36, h * 0.28); ctx.closePath(); ctx.fill();
+  } else { // metadata: lines
+    for (let i = 0; i < 3; i++) { ctx.fillRect(-w * 0.32, -h * 0.22 + i * h * 0.22, w * (0.64 - i * 0.14), 2); }
+  }
+  ctx.restore();
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+function helixPoint(u, strand, t) {
+  const x = -15 + u * 30;
+  const a = u * Math.PI * 7 + t * 0.25 + strand * Math.PI;
+  return [x, 3.4 + Math.sin(a) * 0.85, -6.2 + Math.cos(a) * 0.85];
+}
+
+function frame(now) {
+  const t = (now - t0) / 1000;
+  resize();
+  viewDist = dist * (cv.clientWidth < 560 ? (cv.clientHeight < 640 ? 2.15 : 1.9) : cv.clientWidth < 780 ? 1.22 : 1);
+  const W = cv.clientWidth, H = cv.clientHeight;
+  ctx.clearRect(0, 0, W, H);
+
+  // background
+  const dark = !window.matchMedia || !window.matchMedia("(prefers-color-scheme: light)").matches;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  if (document.documentElement.dataset.theme === "light") { g.addColorStop(0, "#dfe5ec"); g.addColorStop(1, "#b9c2cd"); }
+  else { g.addColorStop(0, "#171a20"); g.addColorStop(1, "#0c0e11"); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  if (autoHover && !dragging && now - lastInteract > 2500) yaw += 0.0016;
+
+  groupTarget = S.step >= 2 ? 1 : 0;
+  groupT += (groupTarget - groupT) * 0.045;
+  if (Math.abs(groupTarget - groupT) < 0.002) groupT = groupTarget;
+  const ge = groupT * groupT * (3 - 2 * groupT); // smoothstep
+
+  const drawList = [];
+
+  // ground
+  (function () {
+    const c = [proj(-17, 0, -8), proj(17, 0, -8), proj(17, 0, 8), proj(-17, 0, 8)];
+    drawList.push({ depth: 1e6, draw: () => {
+      ctx.beginPath(); ctx.moveTo(c[0].x, c[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(c[i].x, c[i].y);
+      ctx.closePath();
+      ctx.fillStyle = document.documentElement.dataset.theme === "light" ? "#aeb9c6" : "#1d2126"; ctx.fill();
+      ctx.strokeStyle = document.documentElement.dataset.theme === "light" ? "rgba(40,50,60,0.18)" : "rgba(255,255,255,0.07)";
+      ctx.lineWidth = 1;
+      for (let gx = -16; gx <= 16; gx += 4) { const a = proj(gx, 0, -8), b = proj(gx, 0, 8); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      for (let gz = -8; gz <= 8; gz += 4) { const a = proj(-17, 0, gz), b = proj(17, 0, gz); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      EVENTS.forEach(ev => {
+        const q = [proj(ev.x-2.8, 0.37, -2.3), proj(ev.x+2.8, 0.37, -2.3), proj(ev.x+2.8, 0.37, 2.3), proj(ev.x-2.8, 0.37, 2.3)];
+        ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y);
+        ctx.closePath(); ctx.strokeStyle = "rgba(232,163,61,0.5)"; ctx.lineWidth = 1.2; ctx.stroke();
+      });
+      // timeline
+      const a = proj(-15.5, 0.02, 5.6), b = proj(15.5, 0.02, 5.6);
+      ctx.strokeStyle = "#e8a33d"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }});
+  })();
+
+  // event platforms
+  EVENTS.forEach(ev => {
+    box(ev.x, 0, 0, 5.6, 0.35, 4.6, "#525f6e", drawList);
+  });
+  // the predicted occasion: a flat, dashed outline only; nothing is recorded there yet
+  if (S.step >= 5) {
+    const q = [proj(PRED.x-2.8, 0.03, -2.3), proj(PRED.x+2.8, 0.03, -2.3), proj(PRED.x+2.8, 0.03, 2.3), proj(PRED.x-2.8, 0.03, 2.3)];
+    drawList.push({ depth: 1e5, draw: () => {
+      ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(154,111,208,0.07)"; ctx.fill();
+      ctx.strokeStyle = "rgba(201,167,232,0.8)"; ctx.lineWidth = 1.4; ctx.setLineDash([6, 5]); ctx.stroke(); ctx.setLineDash([]);
+    }});
+    [[-1.6, -0.6], [0.2, 0.4], [1.7, -0.7]].forEach(gp => {
+      const pp = proj(PRED.x + gp[0], 1.1, gp[1]);
+      drawList.push({ depth: proj(PRED.x + gp[0], 0, gp[1]).depth - 0.6, draw: () => {
+        ctx.save(); ctx.globalAlpha = 0.28; drawPanel(pp, Math.max(pp.f * 1.15, 18), Math.max(pp.f * 0.85, 14), "#8a7f96", "m"); ctx.restore();
+      }});
+    });
+  }
+
+  // sources
+  const itemDraws = [];
+  SOURCES.forEach(s => {
+    const ev = EVENTS[s.ev];
+    const layerOn = s.layer === "f" ? S.founder : S.pub;
+    const gx = ev.x + s.dx, gz = s.dz, gy = 0.35 + 0.55 + Math.sin(t * 1.3 + s.ph) * 0.05;
+    const x = s.sx + (gx - s.sx) * ge;
+    const z = s.sz + (gz - s.sz) * ge;
+    const y = s.sy + (gy - s.sy) * ge + (ge < 1 ? Math.sin(t * 1.3 + s.ph) * 0.08 : 0);
+    const p = proj(x, y, z);
+    if (p.behind) return;
+    const baseDepth = proj(x, 0.35, z).depth - 0.6; // sort by ground position, not float height
+    const w = s.kind === "m" ? p.f * 1.15 : p.f * 0.95;
+    const h = s.kind === "m" ? p.f * 0.85 : p.f * 0.68;
+    const color = s.layer === "f" ? "#c07f27" : "#3a6fd8";
+    itemDraws.push({ depth: baseDepth, draw: () => {
+      ctx.save(); ctx.globalAlpha = layerOn ? 1 : 0.07;
+      drawPanel(p, Math.max(w, 18), Math.max(h, 14), color, s.kind);
+      ctx.restore();
+    }});
+  });
+  itemDraws.forEach(d => drawList.push(d));
+
+  // layer sheets at the Layers step: two translucent sheets over each event, one per layer
+  if (S.step >= 6) {
+    EVENTS.forEach(ev => {
+      [["f", 2.05, "#e8a33d", S.founder], ["p", 2.5, "#4c8dff", S.pub]].forEach(L => {
+        const y = L[1];
+        const q = [proj(ev.x-2.8, y, -2.3), proj(ev.x+2.8, y, -2.3), proj(ev.x+2.8, y, 2.3), proj(ev.x-2.8, y, 2.3)];
+        const dep = proj(ev.x, 0, 0).depth - 1.2;
+        drawList.push({ depth: dep, draw: () => {
+          if (!L[3]) return;
+          ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y);
+          for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y);
+          ctx.closePath();
+          ctx.globalAlpha = 0.10; ctx.fillStyle = L[2]; ctx.fill();
+          ctx.globalAlpha = 0.55; ctx.strokeStyle = L[2]; ctx.lineWidth = 1.2; ctx.stroke();
+          ctx.globalAlpha = 1;
+        }});
+      });
+    });
+  }
+
+  // descendant figure at the Layers step (right end of the timeline)
+  if (S.step >= 6) {
+    const p = proj(13.8, 0, 5.6);
+    drawList.push({ depth: p.depth - 0.1, draw: () => {
+      ctx.save(); ctx.translate(p.x, p.y);
+      const s = p.f;
+      ctx.strokeStyle = "#7fc793"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, -s * 0.62, s * 0.13, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -s * 0.49); ctx.lineTo(0, -s * 0.16);
+      ctx.moveTo(0, -s * 0.38); ctx.lineTo(-s * 0.14, -s * 0.24); ctx.moveTo(0, -s * 0.38); ctx.lineTo(s * 0.14, -s * 0.24);
+      ctx.moveTo(0, -s * 0.16); ctx.lineTo(-s * 0.12, 0); ctx.moveTo(0, -s * 0.16); ctx.lineTo(s * 0.12, 0); ctx.stroke();
+      ctx.strokeStyle = "rgba(127,199,147,0.5)";
+      ctx.beginPath(); ctx.ellipse(0, 0, s * 0.34, s * 0.10, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }});
+  }
+
+  drawList.sort((a, b) => b.depth - a.depth);
+  drawList.forEach(d => d.draw());
+
+  // helix (drawn after solids, it sits at the back)
+  if (S.step >= 4) {
+    ctx.save();
+    for (let strand = 0; strand < 2; strand++) {
+      ctx.beginPath();
+      for (let i = 0; i <= 90; i++) {
+        const p = proj(...helixPoint(i / 90, strand, t));
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = strand ? "#9a6fd0" : "#c9a7e8"; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.strokeStyle = "rgba(180,150,220,0.4)"; ctx.lineWidth = 1;
+    for (let i = 0; i <= 24; i++) {
+      const a = proj(...helixPoint(i / 24, 0, t)), b = proj(...helixPoint(i / 24, 1, t));
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    // association lines: event -> nearest helix nodes
+    ctx.strokeStyle = "rgba(201,167,232,0.75)"; ctx.lineWidth = 1.2; ctx.setLineDash([4, 4]);
+    EVENTS.forEach((ev, ei) => {
+      const from = proj(ev.x, 1.6, -1.2);
+      [0.18, 0.5, 0.82][ei] !== undefined && [0, 1].forEach(k => {
+        const u = (ev.x + 15) / 30 + (k ? 0.05 : -0.05);
+        const to = proj(...helixPoint(Math.max(0, Math.min(1, u)), k, t));
+        ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+      });
+    });
+    if (S.step >= 5) {
+      ctx.strokeStyle = "rgba(201,167,232,0.9)"; ctx.lineWidth = 1.4; ctx.setLineDash([3, 4]);
+      [0, 1].forEach(k => {
+        const u = Math.max(0, Math.min(1, (PRED.x + 15) / 30 + (k ? 0.04 : -0.04)));
+        const from = proj(...helixPoint(u, k, t));
+        const to = proj(PRED.x, 1.3, -0.4);
+        ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
+        ctx.beginPath(); ctx.arc(to.x, to.y, 4.2, 0, Math.PI * 2); ctx.strokeStyle = "rgba(201,167,232,0.9)"; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.beginPath(); ctx.arc(from.x, from.y, 3.2, 0, Math.PI * 2); ctx.fillStyle = "#e6d5f7"; ctx.fill();
+      });
+      ctx.setLineDash([]);
+    }
+    ctx.setLineDash([]);
+    EVENTS.forEach((ev, ei) => {
+      [0, 1].forEach(k => {
+        const u = Math.max(0, Math.min(1, (ev.x + 15) / 30 + (k ? 0.05 : -0.05)));
+        const np = proj(...helixPoint(u, k, t));
+        ctx.beginPath(); ctx.arc(np.x, np.y, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = "#e6d5f7"; ctx.fill();
+      });
+    });
+    const hp = proj(0, 4.9, -6.2);
+    assocEl.style.display = "block";
+    assocEl.style.left = hp.x + "px"; assocEl.style.top = hp.y + "px";
+    ctx.restore();
+  } else {
+    assocEl.style.display = "none";
+  }
+
+  // overlays: event tags + outcomes
+  tagsEl.innerHTML = "";
+  outEl.innerHTML = "";
+  const sheetsEl = document.getElementById("sheets");
+  sheetsEl.innerHTML = "";
+  if (S.step >= 6) {
+    [["founder layer", 2.05, "#e8a33d", S.founder, EVENTS[0].x - 2.8, "translate(2px, -160%)"],
+     ["public layer", 2.5, "#4c8dff", S.pub, EVENTS[2].x + 2.8, "translate(-102%, -160%)"]].forEach(L => {
+      if (!L[3]) return;
+      const p = proj(L[4], L[1], 2.3);
+      const d = document.createElement("div");
+      d.className = "sheet-label"; d.textContent = L[0];
+      d.style.left = p.x + "px"; d.style.top = p.y + "px";
+      d.style.color = L[2]; d.style.borderColor = L[2];
+      d.style.transform = L[5];
+      sheetsEl.appendChild(d);
+    });
+  }
+  if (ge > 0.6) {
+    // the event boundary: one drawn outline holding the event's sources together
+    EVENTS.forEach(ev => {
+      const q = [proj(ev.x-2.5, 0.38, -1.55), proj(ev.x+2.5, 0.38, -1.55), proj(ev.x+2.5, 0.38, 1.65), proj(ev.x-2.5, 0.38, 1.65)];
+      ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y);
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(232,163,61," + (0.75 * Math.min(1, (ge - 0.6) / 0.4)) + ")";
+      ctx.lineWidth = S.density === 3 ? 2.2 : 1.4;
+      if (S.density === 1) ctx.setLineDash([5, 4]);
+      ctx.stroke(); ctx.setLineDash([]);
+    });
+    // a thin stem from each founder source down to its event
+    SOURCES.forEach(src2 => {
+      if (src2.layer !== "f" || !S.founder) return;
+      const ev = EVENTS[src2.ev];
+      const a = proj(ev.x + src2.cdx, 0.38, src2.cdz), b = proj(ev.x + src2.cdx, src2.chy - 0.35, src2.cdz);
+      ctx.strokeStyle = "rgba(232,163,61,0.35)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    });
+    const narrowTags = cv.clientWidth < 560;
+    if (narrowTags) {
+      const ip = proj(-16.8, 0, 5.9);
+      const idx = document.createElement("div");
+      idx.className = "tag";
+      idx.style.textAlign = "left";
+      idx.style.transform = "translate(0, -100%)";
+      idx.innerHTML = EVENTS.map((e2, i2) => (i2 + 1) + " · " + e2.title + " · " + e2.when).join("<br>");
+      idx.style.left = Math.max(10, ip.x) + "px"; idx.style.top = ip.y + "px";
+      idx.style.opacity = Math.min(1, (ge - 0.6) / 0.4);
+      tagsEl.appendChild(idx);
+    }
+    EVENTS.forEach(ev => {
+      if (!narrowTags) {
+        const p = proj(ev.x, 0, 3.4);
+        const tag = document.createElement("div");
+        tag.className = "tag";
+        tag.innerHTML = (EVENTS.indexOf(ev) + 1) + " · " + ev.title + '<span class="when">' + ev.when + "</span>";
+        tag.style.left = p.x + "px"; tag.style.top = p.y + "px";
+        tag.style.opacity = Math.min(1, (ge - 0.6) / 0.4);
+        tagsEl.appendChild(tag);
+      }
+      if (S.step >= 3) {
+        const narrow = cv.clientWidth < 560;
+        const lift = narrow ? [0, 1.6, 0.7][EVENTS.indexOf(ev)] : 0;
+        const op = proj(ev.x - 0.4, (narrow ? 3.45 : 2.9) + lift, -0.4);
+        const card = document.createElement("div");
+        card.className = "outcome";
+        card.innerHTML = '<span class="k">' + (narrow ? 'Outcome · ' + (EVENTS.indexOf(ev) + 1) : 'Known outcome · event ' + (EVENTS.indexOf(ev) + 1)) + '</span>' + ev.outcome;
+        const cxp = narrow ? Math.max([64, 178, 254][EVENTS.indexOf(ev)], Math.min(cv.clientWidth - 64, op.x)) : op.x;
+        card.style.left = cxp + "px"; card.style.top = op.y + "px";
+        outEl.appendChild(card);
+        // stem from platform to card
+        const bp = proj(ev.x, 0.4, -0.6);
+        ctx.strokeStyle = "rgba(127,199,147,0.55)"; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(bp.x, bp.y); ctx.lineTo(op.x, op.y); ctx.stroke();
+      }
+    });
+  }
+  if (S.step >= 5) {
+    const pp = proj(PRED.x - 1.7, cv.clientWidth < 560 ? 3.35 : 2.75, -0.4);
+    const card = document.createElement("div");
+    card.className = "outcome";
+    card.style.borderStyle = "dashed"; card.style.borderColor = "#9a6fd0";
+    card.innerHTML = '<span class="k" style="color:#c9a7e8">Predicted outcome</span>' + PRED.text +
+      '<span style="display:block;margin-top:3px;color:var(--hatch-widget-muted,#9aa1ab);font-size:10px">' + PRED.basis + "</span>";
+    const ppx = cv.clientWidth < 560 ? cv.clientWidth - 70 : pp.x;
+    const ppy = cv.clientWidth < 560 ? Math.max(pp.y, 288) : pp.y;
+    card.style.left = ppx + "px"; card.style.top = ppy + "px";
+    outEl.appendChild(card);
+    const bp = proj(PRED.x, 0.1, -0.4);
+    ctx.strokeStyle = "rgba(201,167,232,0.6)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(bp.x, bp.y); ctx.lineTo(pp.x, pp.y); ctx.stroke(); ctx.setLineDash([]);
+    const tg = proj(PRED.x, 0, 3.4);
+    const ptag = document.createElement("div");
+    ptag.className = "tag";
+    ptag.innerHTML = PRED.title + '<span class="when">' + PRED.when + "</span>";
+    ptag.style.left = tg.x + "px"; ptag.style.top = tg.y + "px";
+    tagsEl.appendChild(ptag);
+  }
+  { const tp = proj(16.8, 0, 5.6);
+    const tt = document.createElement("div");
+    tt.className = "tag"; tt.innerHTML = 'time <span style="color:#e8a33d">&#8594;</span>';
+    tt.style.left = tp.x + "px"; tt.style.top = tp.y + "px"; tt.style.transform = "translate(-115%, -50%)";
+    tagsEl.appendChild(tt); }
+  if (S.step >= 6) {
+    const p = proj(13.8, 0, 5.6);
+    const tag = document.createElement("div");
+    tag.className = "tag";
+    tag.innerHTML = 'A later generation<span class="when">the memory opens on a genetic match</span>';
+    tag.style.left = p.x + "px"; tag.style.top = (p.y + 26) + "px";
+    tagsEl.appendChild(tag);
+  }
+
+  requestAnimationFrame(frame);
+}
+
+// ---------- controls ----------
+const controlsEl = document.getElementById("controls");
+const playBtn = document.createElement("button");
+playBtn.className = "play-btn"; playBtn.textContent = "▶";
+playBtn.title = "Play the six steps";
+playBtn.onclick = () => setS({ playing: !S.playing });
+controlsEl.appendChild(playBtn);
+STEPS.forEach(st => {
+  const b = document.createElement("button");
+  b.className = "step-btn"; b.dataset.step = st.n;
+  b.innerHTML = "<b>" + st.n + ". " + st.name + "</b>";
+  b.onclick = () => setS({ step: st.n, playing: false });
+  controlsEl.appendChild(b);
+});
+document.getElementById("cap-toggle").onclick = () => setS({ capOpen: !S.capOpen });
+document.querySelectorAll(".density button").forEach(b => b.onclick = () => setS({ density: +b.dataset.d }));
+document.getElementById("tg-founder").onclick = () => setS({ founder: !S.founder });
+document.getElementById("tg-public").onclick = () => setS({ pub: !S.pub });
+
+let playTimer = null;
+function syncUI() {
+  document.querySelectorAll(".step-btn").forEach(b => b.classList.toggle("active", +b.dataset.step === S.step));
+  document.getElementById("cap-k").textContent = "Step " + S.step + " of " + STEPS.length + " · " + STEPS[S.step - 1].name;
+  const bd = document.getElementById("cap-badge");
+  bd.textContent = STEPS[S.step - 1].badge[1]; bd.className = "badge " + STEPS[S.step - 1].badge[0];
+  const strip = document.getElementById("strip");
+  if (S.step === 1) {
+    strip.style.display = "flex";
+    strip.innerHTML = window.innerWidth < 560
+      ? "<span><b>436</b> staged</span><span><b>410</b> distinct</span><span><b>373</b> dated</span><span><b>289</b> with a place</span>"
+      : "<span><b>436</b> sources staged</span><span><b>410</b> distinct</span><span><b>373</b> dated from embedded data</span><span><b>289</b> with a place</span>";
+  } else strip.style.display = "none";
+  const chip = document.getElementById("chip");
+  if (S.step === 4) {
+    chip.style.display = "block"; chip.style.borderColor = "#5b4680";
+    chip.innerHTML = '<span class="k">Outcome rate by pattern group</span>' +
+      '<div class="row"><span>carriers</span><div class="bar"><i style="width:56%"></i></div><span class="val">0.56</span></div>' +
+      '<div class="row"><span>non carriers</span><div class="bar base"><i style="width:29%"></i></div><span class="val">0.29</span></div>' +
+      '<span style="display:block;margin-top:4px;color:var(--hatch-widget-muted,#9aa1ab);font-size:10px">Patterns validation, training events pooled over five synthetic datasets. An association, never a cause.</span>';
+  } else if (S.step === 5) {
+    chip.style.display = "block"; chip.style.borderColor = "#5b4680";
+    chip.innerHTML = '<span class="k">Prediction error (Brier, lower is better)</span>' +
+      '<div class="row"><span>with patterns</span><div class="bar"><i style="width:76%"></i></div><span class="val">0.23</span></div>' +
+      '<div class="row"><span>base rate</span><div class="bar base"><i style="width:79%"></i></div><span class="val">0.24</span></div>' +
+      '<span style="display:block;margin-top:4px;color:var(--hatch-widget-muted,#9aa1ab);font-size:10px">Deciding test, pooled over 20 synthetic datasets, generation 3.</span>';
+  } else chip.style.display = "none";
+  document.querySelectorAll(".step-btn").forEach(b => b.classList.toggle("done", +b.dataset.step < S.step));
+  document.querySelectorAll(".density button").forEach(b => b.classList.toggle("on", +b.dataset.d === S.density));
+  document.getElementById("dnote").textContent = [
+    "",
+    "Few: coarse events, a thin founder layer, weak prediction.",
+    "Tested: the level this figure was measured at.",
+    "Many: finer events, a fuller and more precise founder layer, stronger prediction. Direction from the scaling study; not a measured point."
+  ][S.density];
+  document.getElementById("cap-t").textContent = STEPS[S.step - 1].cap;
+  document.getElementById("cap-m").textContent = STEPS[S.step - 1].m || "";
+  document.getElementById("cap-r").textContent = STEPS[S.step - 1].r || "";
+  const tf = document.getElementById("tg-founder"), tp = document.getElementById("tg-public");
+  tf.className = "layer-toggle" + (S.founder ? " on" : " off");
+  tp.className = "layer-toggle" + (S.pub ? " on" : " off");
+  playBtn.textContent = S.playing ? "❚❚" : "▶";
+  document.getElementById("caption").classList.toggle("closed", !S.capOpen);
+  document.getElementById("cap-toggle").textContent = S.capOpen ? "Method ▴" : "Method ▾";
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+  if (S.playing) {
+    playTimer = setInterval(() => {
+      if (S.step >= STEPS.length) { setS({ playing: false }); return; }
+      setS({ step: S.step + 1 });
+    }, 4200);
+  }
+}
+
+// ---------- pointer ----------
+cv.addEventListener("pointerdown", e => { dragging = true; document.body.classList.add("exploring"); lastX = e.clientX; lastY = e.clientY; lastInteract = performance.now(); cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  yaw -= (e.clientX - lastX) * 0.005;
+  pitch = Math.max(0.25, Math.min(1.35, pitch + (e.clientY - lastY) * 0.004));
+  lastX = e.clientX; lastY = e.clientY; lastInteract = performance.now();
+});
+cv.addEventListener("pointerup", () => { dragging = false; document.body.classList.remove("exploring"); lastInteract = performance.now(); });
+cv.addEventListener("pointercancel", () => { dragging = false; document.body.classList.remove("exploring"); });
+cv.addEventListener("wheel", e => { e.preventDefault(); dist = Math.max(18, Math.min(46, dist + e.deltaY * 0.02)); lastInteract = performance.now(); }, { passive: false });
+
+if (location.hash.indexOf("fade") >= 0) document.body.classList.add("exploring");
+syncUI();
+requestAnimationFrame(frame);
+</script>
